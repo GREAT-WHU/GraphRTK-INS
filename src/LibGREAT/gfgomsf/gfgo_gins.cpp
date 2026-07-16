@@ -12,6 +12,7 @@
 #include"gfgo_gins.h"
 #include "gfgo/gutility.h"
 #include "gset/gsetsensors.h"
+#include <chrono>
 #include "gfactor/carrierphase_DD_integration_factor.h"
 #include "gfactor/pseudorange_DD_integration_factor.h"
 #include "gfactor/ginitial_pose_factor.h"
@@ -30,13 +31,15 @@ gfgomsf::t_gfgo_gins::t_gfgo_gins(string site, string site_base, t_gsetbase* gse
 	_solver_flag = INITIAL;
 	_c_gnss_factor = false;
 	_opt_valid = 0;
+	//mar_reset = 0;
 	_imudata = nullptr;
 	_fgoflag = 1;
-	_gtime_interval = 10.0;
+	_gtime_interval = 100.0;
 	for (int i = 0; i <= WINDOW_SIZE + 1; i++)
 		_pre_integrations[i] = nullptr;
 	_cntrep = 0;
 	_publish_result.Initialize();
+	
 }
 
 int gfgomsf::t_gfgo_gins::ProcessBatch(const t_gtime& beg, const t_gtime& end, bool beg_end)
@@ -52,6 +55,8 @@ int gfgomsf::t_gfgo_gins::ProcessBatch(const t_gtime& beg, const t_gtime& end, b
 		_gmutex.unlock();
 		return -1;
 	}
+
+
 	int sign = 1;
 	double subint = 0.1;
 	bool prtOut = true;
@@ -83,6 +88,7 @@ int gfgomsf::t_gfgo_gins::ProcessBatch(const t_gtime& beg, const t_gtime& end, b
 	bool time_loop = true;
 	while (time_loop)
 	{
+
 		if (_beg_end && (_imu_crt > _imu_end || _gnss_crt > _gnss_end)) {
 			cerr << " Processing Finished!" << endl;
 			if (_spdlog) SPDLOG_LOGGER_INFO(_spdlog, string("gintegration:  ") + "Processing Finished!");
@@ -101,10 +107,10 @@ int gfgomsf::t_gfgo_gins::ProcessBatch(const t_gtime& beg, const t_gtime& end, b
 			sins.Update(_wm, _vm, _shm);
 			_gravity_update();
 			_input_imu_data(_shm.t, _wm, _vm); //input imu data
-			int imeas = _getMeas(), irc = 0;
+			int imeas = _getMeas();
+			int irc = 0;
 			set<MEAS_TYPE>::const_iterator it = _Meas_Type.begin();
 			if (_Meas_Type.size() > 0)
-				std::cout << endl << "imu_time:" << setprecision(10) << _shm.t << endl;
 			_opt_valid = 0;
 			
 
@@ -115,7 +121,10 @@ int gfgomsf::t_gfgo_gins::ProcessBatch(const t_gtime& beg, const t_gtime& end, b
 				case GNSS_MEAS:
 				{
 					_cur_node_time = _gnss_crt.sow();
+
 					_gnss_processing();//process GNSS data
+					
+
 					if (_c_gnss_factor)
 					{
 						_set_frame_pose(_rover_count);
@@ -123,7 +132,21 @@ int gfgomsf::t_gfgo_gins::ProcessBatch(const t_gtime& beg, const t_gtime& end, b
 						_last_pre_integration_time = _cur_node_time;
 					}
 					if (_msf_type == MSF_TYPE::GINS_TC_MODE)
+
+
+					
 						_gins_processing();//GNSS and IMU Fusion Optimization
+					
+					if (_msf_flag != GNSS_MEAS)
+					{
+						irc = -1; mar_reset += 1;
+					}
+					else
+					{
+						irc = 0; mar_reset = 0;
+					}
+
+			
 				}break;
 				default:break;
 				}
@@ -139,6 +162,10 @@ int gfgomsf::t_gfgo_gins::ProcessBatch(const t_gtime& beg, const t_gtime& end, b
 				_gins_feedback();
 				cerr << "\r" << "Current Epoch: " << (_imu_crt).str_ymdhms();
 			}
+
+			if (irc<0) 
+				_Meas_Type.clear();
+
 			if (fabs(sins.t - int(sins.t)) < _shm.delay)
 				this->write();
 			if (!_initial_gnss_pos)
@@ -148,10 +175,13 @@ int gfgomsf::t_gfgo_gins::ProcessBatch(const t_gtime& beg, const t_gtime& end, b
 				_publish_result.UpdateNewState(_imu_state);
 			}
 			_opt_flag = false;
+
 		}
+
 	}
 	_gmutex.unlock();
 	return 0;
+	
 }
 void gfgomsf::t_gfgo_gins::_input_imu_data(const double& t, const vector<Eigen::Vector3d>& wm, const vector<Eigen::Vector3d>& vm)
 {
@@ -586,9 +616,12 @@ int gfgomsf::t_gfgo_gins::_gins_processing()
 		_all_gnss_node.insert(make_pair(_cur_node_time, gnssNode));
 		_tmp_pre_integration = new IntegrationBase{ _acc_0, _gyr_0, _Bas[_rover_count], _Bgs[_rover_count] };
 		_tmp_pre_integration->init_ins(_acc_n, _acc_w, _gyr_n, _gyr_w, _gravity);
+	
+
+
 		if (1 && _solver_flag == INITIAL)
 		{
-			if (_rover_count == gins_window_size)
+			if (_rover_count == gins_window_size-1)
 			{
 				map<double, t_gnss_node>::iterator node_it;
 				int i = 0;
@@ -603,6 +636,8 @@ int gfgomsf::t_gfgo_gins::_gins_processing()
 				{
 					_pre_integrations[i]->repropagate(Eigen::Vector3d::Zero(), _Bgs[i]);
 				}
+				//_prepare_equ();
+				
 				_gins_optimization();
 				_gins_marginalization();
 				_slide_gins();
@@ -611,8 +646,11 @@ int gfgomsf::t_gfgo_gins::_gins_processing()
 		}
 		else
 		{
+			//_prepare_equ();
 			_gins_optimization();
+
 			if (_c_gnss_factor) _gnss_amb_resolution();
+
 			_gins_marginalization();
 			_slide_gins();
 		}
@@ -815,6 +853,34 @@ void gfgomsf::t_gfgo_gins::_gins_optimization()
 			MarginalizationFactor* marginalization_factor = new MarginalizationFactor(_last_marginalization_info);
 			problem.AddResidualBlock(marginalization_factor, NULL, _last_marginalization_parameter_blocks);
 		}
+		//	bool has_nullptr = false;
+		//	for (size_t i = 0; i < _last_marginalization_parameter_blocks.size(); i++)
+		//	{
+		//		if (_last_marginalization_parameter_blocks[i] == nullptr)
+		//		{
+		//			has_nullptr = true;
+		//			std::cout << "Null marginalization block at i = " << i << std::endl;
+		//		}
+		//	}
+
+		//	if (!has_nullptr)
+		//	{
+		//		MarginalizationFactor* marginalization_factor =
+		//			new MarginalizationFactor(_last_marginalization_info);
+		//		problem.AddResidualBlock(marginalization_factor, NULL,
+		//			_last_marginalization_parameter_blocks);
+		//	}
+		//	else
+		//	{
+		//		std::cout << "Skip marginalization prior at epoch "
+		//			<< _cur_node_time
+		//			<< " because restored-GNSS window has invalid keep blocks."
+		//			<< std::endl;
+
+		//		_last_marginalization_info = nullptr;
+		//		_last_marginalization_parameter_blocks.clear();
+		//	}
+		//}
 
 		//IMU
 		
@@ -974,6 +1040,7 @@ void gfgomsf::t_gfgo_gins::_gins_optimization()
 	{
 		std::cout << "sigma: " << _last_gnss_info->sig_unit << "  vtpv: " << _last_gnss_info->vtpv << std::endl;
 		_gins_double_to_vector();
+
 		_opt_flag = true;
 		
 		if (_spdlog)
@@ -986,6 +1053,8 @@ void gfgomsf::t_gfgo_gins::_gins_optimization()
 		if (_spdlog)
 			_spdlog->warn("Epoch: {} GNSS/SINS Integrated Navigation Processing Failed at Epoch: {}", _cur_node_time, _imu_crt.str_ymdhms(""));
 	}
+	
+
 }
 
 void gfgomsf::t_gfgo_gins::_gins_marginalization()
@@ -1445,8 +1514,12 @@ void gfgomsf::t_gfgo_gins::_set_initial_value(const t_gtime& runEpoch)
 					_accBuf.pop();
 					_gyrBuf.pop();
 				}
-				if (_last_gnss_marginalization_info)
-					_last_marginalization_info->valid = false;
+				/*if (_last_gnss_marginalization_info)
+					_last_marginalization_info->valid = false;*/
+				if (_last_marginalization_info != nullptr)
+					delete _last_marginalization_info;
+				_last_marginalization_info = nullptr;
+				//_solver_flag = INITIAL;
 			}
 		}
 	}
@@ -1510,8 +1583,8 @@ void gfgomsf::t_gfgo_gins::_set_initial_value(const t_gtime& runEpoch)
 
 void gfgomsf::t_gfgo_gins::clearGNSSmsg()
 {
-	if (_last_gnss_info != nullptr)
-		delete _last_gnss_info;
+	//if (_last_gnss_info != nullptr)
+	//	delete _last_gnss_info;
 	_last_gnss_info = nullptr;
 	cur_sat_prn.clear();
 	_DD_msg.clear();
@@ -1529,7 +1602,7 @@ void gfgomsf::t_gfgo_gins::write(string info)
 {
 	set<string> ambs = _param.amb_prns();
 	int nsat = ambs.size();
-	if (_Meas_Type.find(MEAS_TYPE::GNSS_MEAS) == _Meas_Type.end())nsat = 0;
+	if (_Meas_Type.size()==0||(_Meas_Type.find(MEAS_TYPE::GNSS_MEAS) == _Meas_Type.end()))nsat = 0;
 	// get amb status
 	string amb = "Float";
 	if (_amb_state)amb = "Fixed";
@@ -1586,7 +1659,9 @@ int gfgomsf::t_gfgo_gins::prt_ins_kml()
 	bool ins = dynamic_cast<t_gsetinp*>(_set)->input_size("imu") > 0 ? true : false;
 
 	double crt = _ins_crt.sow() + _ins_crt.dsec();
-	Eigen::Vector3d Qpos = Pk.block(6, 6, 3, 3).diagonal(), Qvel = Pk.block(3, 3, 3, 3).diagonal();
+	double x = _lever[0], y = _lever[1], z = _lever[2];
+	double vx = _lever[3], vy = _lever[4], vz = _lever[5];
+	Eigen::Vector3d Qpos(x * x, y * y, z * z), Qvel(vx * vx, vy * vy, vz * vz);
 	if (_amb_state && _ign_type == IGN_TYPE::TCI)
 	{
 		Qpos = _global_variance.block(6, 6, 3, 3).diagonal();

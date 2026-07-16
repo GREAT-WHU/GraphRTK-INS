@@ -12,7 +12,7 @@
  */
 
 #include"gfgo/gutility.h"
-#include "gmodels/gbiasmodel.h"
+#include "gfgo/gprecisebiasFGO.h"
 
 using namespace great;
 namespace gfgo
@@ -25,7 +25,7 @@ namespace gfgo
 		 * @brief Carrier phase DD with INS/GNSS lever arm factor constructor
 		 * Initializes DD factor including IMU-GNSS antenna lever arm offset
 		 */
-		CarrierphaseDDINGFactor(const t_gtime &cur_time, const pair<string, string> &base_rover_site, const t_gallpar  &params, const vector<pair<t_gsatdata, t_gsatdata>> &DD_sat_data, t_gbiasmodel *bias_model, const pair<FREQ_SEQ, GOBSBAND> &freq_band, const Eigen::Vector3d &lever_arm);
+		CarrierphaseDDINGFactor(const t_gtime &cur_time, const pair<string, string> &base_rover_site, const t_gallpar  &params, const vector<pair<t_gsatdata, t_gsatdata>> &DD_sat_data, t_gprecisebiasFGO *bias_model, const pair<FREQ_SEQ, GOBSBAND> &freq_band, const Eigen::Vector3d &lever_arm);
 		
 		/**
 		 * @brief Update parameters for INS/GNSS carrier phase DD factor
@@ -61,7 +61,7 @@ namespace gfgo
 		pair<string, string> _base_rover_site;
 		t_gallpar _params;
 		//shared_ptr<t_gbiasmodel> _gprecise_bias_model = nullptr;		
-		t_gbiasmodel *_gprecise_bias_model = nullptr;
+		t_gprecisebiasFGO *_gprecise_bias_model = nullptr;
 		pair<FREQ_SEQ, GOBSBAND> _freq_band;
 		vector<pair<t_gsatdata, t_gsatdata>> _DD_sat_data;
 		Eigen::Vector3d _lever_arm;

@@ -47,7 +47,7 @@ namespace gfgo
 		//Eigen::SelfAdjointEigenSolver<Eigen::MatrixXd> saes(tmp);
 		//std::cout << saes.eigenvalues() << std::endl;
 		//ROS_ASSERT(saes.eigenvalues().minCoeff() >= -1e-6);
-
+		
 		if (loss_function)
 		{
 			double residual_scaling_, alpha_sq_norm_;
@@ -385,7 +385,8 @@ namespace gfgo
 				}
 			}
 		}
-		Eigen::Map<Eigen::VectorXd>(residuals, n) = marginalization_info->linearized_residuals + marginalization_info->linearized_jacobians * dx;
+		double scale = marginalization_info->prior_scale;
+		Eigen::Map<Eigen::VectorXd>(residuals, n) = scale*(marginalization_info->linearized_residuals + marginalization_info->linearized_jacobians * dx);
 		if (jacobians)
 		{
 
@@ -397,7 +398,7 @@ namespace gfgo
 					int idx = marginalization_info->keep_block_idx[i] - m;
 					Eigen::Map<Eigen::Matrix<double, Eigen::Dynamic, Eigen::Dynamic, Eigen::RowMajor>> jacobian(jacobians[i], n, size);
 					jacobian.setZero();
-					jacobian.leftCols(local_size) = marginalization_info->linearized_jacobians.middleCols(idx, local_size);
+					jacobian.leftCols(local_size) = scale*marginalization_info->linearized_jacobians.middleCols(idx, local_size);
 				}
 			}
 		}

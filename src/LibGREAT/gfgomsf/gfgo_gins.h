@@ -316,10 +316,15 @@ namespace gfgomsf
 		bool _opt_flag = false;
 		Eigen::Vector3d _initial_pos;
 		bool _initial_gnss_pos = true;
-		
+		double ambiguity_resolution_ms = 0;
+		double optimization_ms = 0;
+		double total_ms = 0;
+		double preprocessing_ms;
+
 		Eigen::Vector3d        _Ps[(WINDOW_SIZE + 1)];							///< position of frame
 		Eigen::Vector3d        _Vs[(WINDOW_SIZE + 1)];							///< velocity of frame
 		Eigen::Matrix3d        _Rs[(WINDOW_SIZE + 1)];							///< rotation of frame
+		Eigen::MatrixXd _global_variance;
 		Eigen::Vector3d        _Bas[(WINDOW_SIZE + 1)];						///< bias of acceleration
 		Eigen::Vector3d        _Bgs[(WINDOW_SIZE + 1)];
 		IntegrationBase* _pre_integrations[(WINDOW_SIZE + 1)];
@@ -333,6 +338,7 @@ namespace gfgomsf
 		//double          _headers[GWINDOW_SIZE + 1];
 		double         _headers[(GWINDOW_SIZE + 1)];
 		bool _first_imu = false;
+		int mar_reset;
 		map<t_gtime, vector<t_gsatdata>> _map_basedata;
 		t_gpublish _publish_result;
 		map<t_gtime, t_gallpar> _map_param;

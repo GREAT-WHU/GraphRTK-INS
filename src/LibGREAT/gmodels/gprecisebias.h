@@ -145,7 +145,7 @@ namespace great
         * @return bool
         */
         bool _apply_rec(const t_gtime &crt_epo, const t_gtime &rec_epo, t_gallpar &pars);
-
+		bool _apply_rec_RTK(const t_gtime &crt_epo, const t_gtime &rec_epo, t_gallpar &pars, bool calculate_tides);
         /**
         * @brief apply sat
         * @param[in] crt_epo      current epoch

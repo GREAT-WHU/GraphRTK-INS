@@ -10,7 +10,7 @@
  */
 #include "carrierphase_DD_factor.h"
 
-gfgo::CarrierphaseDDFactor::CarrierphaseDDFactor(const t_gtime & cur_time, const pair<string, string> &base_rover_site, const t_gallpar & params, const vector<pair<t_gsatdata, t_gsatdata>>& DD_sat_data, t_gbiasmodel *bias_model, const pair<FREQ_SEQ, GOBSBAND> &freq_band):
+gfgo::CarrierphaseDDFactor::CarrierphaseDDFactor(const t_gtime & cur_time, const pair<string, string> &base_rover_site, const t_gallpar & params, const vector<pair<t_gsatdata, t_gsatdata>>& DD_sat_data, t_gprecisebiasFGO *bias_model, const pair<FREQ_SEQ, GOBSBAND> &freq_band):
 	_cur_time(cur_time),_base_rover_site(base_rover_site), _params(params), _DD_sat_data(DD_sat_data), _gprecise_bias_model(bias_model), _freq_band(freq_band)
 {
 	
@@ -126,7 +126,7 @@ bool gfgo::CarrierphaseDDFactor::Evaluate(double const * const * parameters, dou
 			else satdata_ptr = &rec_pair.second;
 			t_gobs  obsL = t_gobs(satdata_ptr->select_phase(_freq_band.second));
 			t_gtime crt = satdata_ptr->epoch();
-			if (!_gprecise_bias_model->cmb_equ(crt, params_temp, *satdata_ptr, obsL, tempL))
+			if (!_gprecise_bias_model->cmb_equ(true,true,crt, params_temp, *satdata_ptr, obsL, tempL))
 			{
 				cout << "sat " << rec_pair.second.sat() << "  construct carrierphase DD factor error" << endl;
 				return false;
@@ -188,10 +188,9 @@ bool gfgo::CarrierphaseDDFactor::Evaluate(double const * const * parameters, dou
 	l_DD = DD_operator * l_new;
 	P_DD = DD_operator * P_new.inverse()*DD_operator.transpose();
 	P_DD = 1.0 / P_DD;
-	//cout << "residual: " << l_DD << endl;
-	//cout << "Jacbian: " << B_DD << endl;
-	//cout << "weight: " << P_DD << endl;	
-	//cout << endl;
+	cout << "residual: " << l_DD << endl;
+	cout << "Jacbian: " << B_DD << endl;
+	cout << "weight: " << P_DD << endl;	
 	//set ceres value
 	sqrt_info = sqrt(P_DD);
 	residuals[0] = sqrt_info * l_DD;
@@ -228,6 +227,83 @@ bool gfgo::CarrierphaseDDFactor::Evaluate(double const * const * parameters, dou
 		}
 	}
 	return true;
+
+	////////////// residuals[0] 已经算完了（你原来的 l_DD / P_DD / sqrt_info 那套）
+
+	////////////if (!jacobians) return true;
+
+	//////////////// ====== 保险：如果本轮线性化点变化太大，则强制重算 Jacobian ======
+	////////////bool need_recompute = !_jac_cached;
+	//////////////bool need_recompute = false;
+	////////////// 你说“同一窗口内 Jacobian 基本不变”，通常意味着 Pi 变化很小
+	////////////// 给个门限，比如 2cm。你可以按实际调大/调小。
+	////////////cout << "_jac_cached:" << _jac_cached << endl;
+	////////////cout << endl;
+	////////////if (_jac_cached) {
+	////////////	const double dp = (Pi - _lin_P).norm();
+	////////////	if (dp > 0.02) need_recompute = true;  // 2cm 阈值（建议至少做这个保险）
+	////////////}
+
+	////////////if (_freeze_jac && _jac_cached && !need_recompute)
+	////////////{
+	////////////	if (jacobians[0]) {
+	////////////		Eigen::Map<Eigen::Matrix<double, 1, 3, Eigen::RowMajor>> Jxyz(jacobians[0]);
+	////////////		Jxyz(0, 0) = _J_p[0];
+	////////////		Jxyz(0, 1) = _J_p[1];
+	////////////		Jxyz(0, 2) = _J_p[2];
+	////////////	}
+
+	////////////	if (jacobians[1]) {
+	////////////		Eigen::Map<Eigen::Matrix<double, 1, 1, Eigen::RowMajor>> Jamb1(jacobians[1]);
+	////////////		Jamb1(0, 0) = _J_a1;
+	////////////	}
+
+	////////////	if (jacobians[2]) {
+	////////////		Eigen::Map<Eigen::Matrix<double, 1, 1, Eigen::RowMajor>> Jamb2(jacobians[2]);
+	////////////		Jamb2(0, 0) = _J_a2;
+	////////////	}
+	////////////	return true;
+	////////////}
+	////////////else 
+	////////////{
+	////////////	if (jacobians[0])
+	////////////	{
+	////////////		Eigen::Map<Eigen::Matrix<double, 1, 3, Eigen::RowMajor>> jacobian_XYZ(jacobians[0]);
+	////////////		jacobian_XYZ = -sqrt_info * B_DD.leftCols<3>();
+	////////////	}
+
+	////////////	if (jacobians[1])
+	////////////	{
+	////////////		Eigen::Map<Eigen::Matrix<double, 1, 1, Eigen::RowMajor>> jacobian_ambiguity1(jacobians[1]);
+	////////////		jacobian_ambiguity1 = -sqrt_info * B_DD.middleCols<1>(3);
+	////////////	}
+
+	////////////	if (jacobians[2])
+	////////////	{
+	////////////		Eigen::Map<Eigen::Matrix<double, 1, 1, Eigen::RowMajor>> jacobian_ambiguity2(jacobians[2]);
+	////////////		jacobian_ambiguity2 = -sqrt_info * B_DD.rightCols<1>();
+	////////////	}
+	////////////}
+
+	////////////// 写缓存
+	////////////if (_freeze_jac)
+	////////////{
+	////////////	if (jacobians[0]) {
+	////////////		_J_p[0] = jacobians[0][0];
+	////////////		_J_p[1] = jacobians[0][1];
+	////////////		_J_p[2] = jacobians[0][2];
+	////////////	}
+	////////////	else {
+	////////////		_J_p[0] = _J_p[1] = _J_p[2] = 0.0;
+	////////////	}
+
+	////////////	_J_a1 = (jacobians[1] ? jacobians[1][0] : 0.0);
+	////////////	_J_a2 = (jacobians[2] ? jacobians[2][0] : 0.0);
+
+	////////////	_lin_P = Pi;
+	////////////	_jac_cached = true;
+	////////////}
+	////////////return true;
 }
 
 void gfgo::CarrierphaseDDFactor::check(double ** parameters)

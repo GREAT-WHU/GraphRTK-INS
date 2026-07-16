@@ -20,6 +20,7 @@
 #include "gfactor/carrierphase_DD_factor.h"
 #include "gfactor/pseudorange_DD_factor.h"
 #include "gfactor/gnss_info_factor.h"
+#include "gfgo/gprecisebiasFGO.h"
 
 
 namespace gfgomsf
@@ -86,6 +87,8 @@ namespace gfgomsf
 		vector<DDEquMsg> _DD_msg;
 		vector<vector<DDEquMsg>> _vDD_msg; 
 		vector<pair<pair<string, int>, pair<FREQ_SEQ, GOBSTYPE>>> _gnss_obs_index;
+		std::vector<PseudorangeDDFactor*> window_pseudo_factors;
+		std::vector<CarrierphaseDDFactor*> window_carrierphase_dd_factors;
 		int              _rover_count = -1;
 		int              _global_sat_id = -1;
 		int              _global_amb_id = -1;
@@ -105,16 +108,27 @@ namespace gfgomsf
 		bool _batch_remove = false;
 		bool _initial_prior = true;
 		std::unordered_map<long, int> amb_idx;	
+
+		double ambiguity_resolution_ms = 0;
+		double optimization_ms = 0;
+		double total_ms = 0;
+		double preprocessing_ms;
+
+
 	protected:
 		double _gclk_rover, _gclk_base;		
 		int _obs_level = 3;
 		t_gtriple _gcrd_base;
-		t_gbiasmodel *_gbias_model = nullptr;					                    ///< baise model
+		t_gprecisebiasFGO *_gbias_model = nullptr;					                    ///< baise model
 		GNSSInfo *_last_gnss_info = nullptr;                             ///save gnss equ
 		GNSSInfo *_last_gnss_marginalization_info = nullptr;             ///for gnss marginalization
 		vector<double *> _last_gnss_marginalization_para_blocks;
 		std::unordered_map<long, int> all_parameter_block; /// block to store info of last marginalized parameters
 	protected:	
+		void _prepare_equ();
+		virtual bool _update_all_equ();
+		bool _get_satdata(const int epoch_id, const string & sat, const string & rec, t_gsatdata & satdata);
+		bool _set_satdata(const int epoch_id, const string & sat, const string & rec, const t_gsatdata & satdata);
 		/**
 		 * @brief Get processed GNSS observation data for rover and base stations
 		 *

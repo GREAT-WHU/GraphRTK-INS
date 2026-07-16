@@ -753,6 +753,77 @@ namespace great
         return;
     }
 
+	bool t_gprecisebias::_apply_rec_RTK(const t_gtime &crt_epo, const t_gtime &rec_epo, t_gallpar &pars, bool calculate_tides)
+	{
+		t_gtriple trs_rec_xyz(0.0, 0.0, 0.0);
+		if (_crd_est == CONSTRPAR::FIX)
+		{
+			trs_rec_xyz = _crt_obj->crd(rec_epo);
+		}
+		else
+		{
+			int ix = pars.getParam(_crt_rec, par_type::CRD_X, "");
+			int iy = pars.getParam(_crt_rec, par_type::CRD_Y, "");
+			int iz = pars.getParam(_crt_rec, par_type::CRD_Z, "");
+
+			if (ix >= 0 && iy >= 0 && iz >= 0)
+			{
+				trs_rec_xyz = t_gtriple(pars.getParValue(ix), pars.getParValue(iy), pars.getParValue(iz));
+				if (trs_rec_xyz.zero())
+				{
+					trs_rec_xyz = _crt_obj->crd(rec_epo);
+					pars.setParValue(ix, trs_rec_xyz[0]);
+					pars.setParValue(iy, trs_rec_xyz[1]);
+					pars.setParValue(iz, trs_rec_xyz[2]);
+				}
+			}
+			else
+			{
+				if (_spdlog)
+					SPDLOG_LOGGER_DEBUG(_spdlog, "can't get the crd of" + _crt_rec + " in time" + rec_epo.str_ymdhms());
+				return false;
+			}
+		}
+
+		if (trs_rec_xyz.zero())
+		{
+			if (_spdlog)
+				SPDLOG_LOGGER_DEBUG(_spdlog, "can't get the crd of" + _crt_rec + " in time" + rec_epo.str_ymdhms());
+			return false;
+		}
+
+		if (calculate_tides)
+		{
+			//TODO COMMENT
+			bool tide_valid = _apply_rec_tides(rec_epo, trs_rec_xyz);
+			if (!tide_valid)
+			{
+				if (_spdlog)
+					SPDLOG_LOGGER_DEBUG(_spdlog, "apply tide failed for " + _crt_rec + " in time" + rec_epo.str_ymdhms());
+				return false;
+			}
+		}
+
+		//ARP Correction: modified by lvhb in 20200916
+		// ARP Correction
+		if (!_is_flt || _crd_est == CONSTRPAR::FIX)
+			trs_rec_xyz = trs_rec_xyz + _crt_obj->eccxyz(rec_epo);
+		_trs_rec_crd = trs_rec_xyz;
+
+		// TRS2CRS
+		_update_rot_matrix(rec_epo);
+		Matrix trs2crs = _trs2crs_2000->getRotMat();
+		ColumnVector crs_rec_xyz = trs2crs * trs_rec_xyz.crd_cvect();
+		_crs_rec_crd = t_gtriple(crs_rec_xyz);
+
+		// jdhuang
+		// get vel
+		Matrix dtrs2crs = _trs2crs_2000->getMatDu() * OMGE_DOT;
+		ColumnVector trs_rec_vel = dtrs2crs * trs_rec_xyz.crd_cvect();
+		_crs_rec_vel = t_gtriple(trs_rec_vel);
+		return true;
+
+	}
 
     bool t_gprecisebias::_apply_rec(const t_gtime &crt_epo, const t_gtime &rec_epo, t_gallpar &pars)
     {

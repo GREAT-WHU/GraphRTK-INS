@@ -10,9 +10,11 @@
  */
 
 #include "gpvtfgo.h"
+#include <chrono>
 #include "gmodels/gprecisebiasGPP.h"
 #include "gfactor/ginitial_pose_factor.h"
 #include <gutils/gcommon.cpp>
+
 
 gfgomsf::t_gpvtfgo::t_gpvtfgo(string site, string site_base, t_gsetbase * gset, std::shared_ptr<spdlog::logger> spdlog, t_gallproc * allproc):
 t_gspp(site, gset, spdlog),
@@ -20,8 +22,9 @@ t_gpvtflt(site, site_base, gset, spdlog, allproc),
 t_gfgo(gset),
 t_gfgo_para(gset)
 {
-	t_gbiasmodel *precise_bias(new t_gprecisebiasGPP(_allproc, _spdlog, gset));
-	_gbias_model = precise_bias;
+	/*t_gbiasmodel *precise_bias(new t_gprecisebiasGPP(_allproc, _spdlog, gset));
+	_gbias_model = precise_bias;*/
+	_gbias_model = new t_gprecisebiasFGO(_allproc, _spdlog, gset);
 	for (int i = 0; i <= gwindow_size; i++)
 	{
 		_Pos[i].setZero();
@@ -78,8 +81,11 @@ int gfgomsf::t_gpvtfgo::processBatch(const t_gtime &beg_r, const t_gtime &end_r,
 		_gmutex.unlock();
 		return -1;
 	}
+	
 
 	int sign = 1;
+
+
 	double subint = 0.1;
 
 	if (!_beg_end) 
@@ -94,6 +100,8 @@ int gfgomsf::t_gpvtfgo::processBatch(const t_gtime &beg_r, const t_gtime &end_r,
 	bool time_loop = true;	
 	while (time_loop)
 	{
+
+		
 		if (_beg_end && (now < _end_time || now == _end_time))
 			time_loop = true;
 		else if (_beg_end && now > _end_time)
@@ -101,7 +109,7 @@ int gfgomsf::t_gpvtfgo::processBatch(const t_gtime &beg_r, const t_gtime &end_r,
 			time_loop = false;
 			break;
 		}
-
+		
 		// synchronization
 		if (now != _end_time)
 		{
@@ -116,6 +124,7 @@ int gfgomsf::t_gpvtfgo::processBatch(const t_gtime &beg_r, const t_gtime &end_r,
 		}
 
 		bool irc_slip = _slip_detect(now);
+
 
 		int irc_epo = 0;		
 		irc_epo = processWindow(now); //sliding window model
@@ -140,16 +149,20 @@ int gfgomsf::t_gpvtfgo::processBatch(const t_gtime &beg_r, const t_gtime &end_r,
 		else
 			now.add_dsec(sign * _sampling); //  >1Hz data
 
+
+
 	}	
 	_gmutex.unlock();
 	return 1;
 }
 int gfgomsf::t_gpvtfgo::processWindow(const t_gtime & now, vector<t_gsatdata>* data_rover, vector<t_gsatdata>* data_base)
 {
+
 	if (!_get_gdata(now, data_rover, data_base))
 		return -1;
 	t_gtime runEpoch = _data.begin()->epoch();
 	_epoch = runEpoch;
+
 	if (_reset_par > 0)
 	{
 		if (now.sod() % _reset_par == 0)
@@ -163,6 +176,7 @@ int gfgomsf::t_gpvtfgo::processWindow(const t_gtime & now, vector<t_gsatdata>* d
 	if (!_crd_xml_valid())
 		_sig_init_crd = 100.0;
 	// select obs for tb log (rover)
+
 	if (_prepareData() < 0) return -1;
 	if (_isBase)
 	{
@@ -175,19 +189,27 @@ int gfgomsf::t_gpvtfgo::processWindow(const t_gtime & now, vector<t_gsatdata>* d
 		if (_spdlog) SPDLOG_LOGGER_ERROR(_spdlog, string("gpvtfgo "), ("Not enough visible satellites!"));
 		return -1;
 	}	
+	
 	if (_combine_DD() < 0)
 	{
 		std::cout << "Epoch: " << runEpoch.sow() << " combine DD wrong!!!" << endl;
 		clearWindow();
 		return -1;
 	}	
+	
+	_prepare_equ();
+
 	_optimization();
+
+
 	// ambiguity resolution
+	
 	if (_last_gnss_info->valid)
 	{
 		_pre_amb_resolution();
 		_amb_resolution();
 	}
+
 	_marginalization();
 	//if (_rover_count == 1)
 	//	_initial_prior = false;
@@ -228,6 +250,162 @@ void gfgomsf::t_gpvtfgo::clearWindow()
 	memset(_para_amb, 0, sizeof(_para_amb));
 	memset(_para_CRD, 0, sizeof(_para_CRD));
 }
+
+void gfgomsf::t_gpvtfgo::_prepare_equ()
+{
+	if (!_DD_msg.empty())
+	{
+		for (int i = 0; i < _vDD_msg.size(); i++)
+		{
+			for (int j = 0; j < _vDD_msg[i].size(); j++)
+			{
+				_vDD_msg[i][j].base_nonref_sat.is_process = false;
+				_vDD_msg[i][j].base_ref_sat.is_process = false;
+				_vDD_msg[i][j].rover_nonref_sat.is_process = false;
+				_vDD_msg[i][j].rover_ref_sat.is_process = false;
+			}
+		}
+		_update_all_equ();
+	}
+}
+
+bool gfgomsf::t_gpvtfgo::_update_all_equ()
+{
+	t_gprecisebiasFGO gbias_model = *_gbias_model;
+	for (int i = 0; i <= _rover_count; i++)//epoch loop
+	{
+		//sat-rec-band-all_obstype
+		map<string, map<string, map<GOBSBAND, set<GOBSTYPE>>>> obs_info_map;
+		t_gallpar params_temp(_para_window[i]);
+		//scan all obs		
+		for (auto &dd_iter : _vDD_msg[i])
+		{
+			string sat_non = dd_iter.base_nonref_sat.sat();
+			string sat_ref = dd_iter.base_ref_sat.sat();
+			string base = dd_iter.base_site;
+			string rover = dd_iter.rover_site;
+			GOBSBAND band = dd_iter.band;
+			GOBSTYPE obs_type = dd_iter.obs_type;
+
+			// 1 DDEquMsg => 4 rec-sat pair
+			obs_info_map[sat_non][base][band].insert(obs_type);
+			obs_info_map[sat_non][rover][band].insert(obs_type);
+			obs_info_map[sat_ref][base][band].insert(obs_type);
+			obs_info_map[sat_ref][rover][band].insert(obs_type);
+		}
+
+		//cmb all equ, only want: _prepare_obs_GPP
+		for (auto i_sat = obs_info_map.begin(); i_sat != obs_info_map.end(); i_sat++)//sat loop
+		{
+			string sat = i_sat->first;
+			for (auto i_rec = obs_info_map[sat].begin(); i_rec != obs_info_map[sat].end(); i_rec++)//rec loop
+			{
+				string rec = i_rec->first;
+				t_gsatdata satdata;
+				t_gbaseEquation tempP, tempL;
+				//get gsatdata according to sat-rec pair
+				if (!_get_satdata(i, sat, rec, satdata))
+				{
+					continue;
+				}
+				for (auto i_band = obs_info_map[sat][rec].begin(); i_band != obs_info_map[sat][rec].end(); i_band++)//band loop
+				{
+					GOBSBAND band = i_band->first;
+					t_gobs obsP(satdata.select_range(band));
+					t_gobs obsL(satdata.select_phase(band));
+					t_gtime crt = satdata.epoch();
+					if (!gbias_model.cmb_equ(true, false, crt, params_temp, satdata, obsP, tempP))
+					{
+						continue;
+					}
+					if (!gbias_model.cmb_equ(true, false, crt, params_temp, satdata, obsL, tempL))
+					{
+						continue;
+					}
+					_set_satdata(i, sat, rec, satdata);
+				}//end band loop
+			}//end rec loop
+		}//end sat loop
+
+	}//end epoch loop
+
+	return true;
+}
+
+bool gfgomsf::t_gpvtfgo::_get_satdata(const int epoch_id, const string & sat, const string & rec, t_gsatdata & satdata)
+{
+	if (rec == _vDD_msg[epoch_id][0].base_site)//base rec
+	{
+		for (int i = 0; i < _vDD_msg[epoch_id].size(); i++)
+		{
+			if (_vDD_msg[epoch_id][i].base_nonref_sat.sat() == sat)
+			{
+				satdata = _vDD_msg[epoch_id][i].base_nonref_sat;
+				return true;
+			}
+			if (_vDD_msg[epoch_id][i].base_ref_sat.sat() == sat)
+			{
+				satdata = _vDD_msg[epoch_id][i].base_ref_sat;
+				return true;
+			}
+		}
+	}
+	else if (rec == _vDD_msg[epoch_id][0].rover_site)//rover rec
+	{
+		for (int i = 0; i < _vDD_msg[epoch_id].size(); i++)
+		{
+			if (_vDD_msg[epoch_id][i].rover_nonref_sat.sat() == sat)
+			{
+				satdata = _vDD_msg[epoch_id][i].rover_nonref_sat;
+				return true;
+			}
+			if (_vDD_msg[epoch_id][i].rover_ref_sat.sat() == sat)
+			{
+				satdata = _vDD_msg[epoch_id][i].rover_ref_sat;
+				return true;
+			}
+		}
+	}
+	else//no rec
+	{
+		return false;
+	}
+	return false;
+}
+
+bool gfgomsf::t_gpvtfgo::_set_satdata(const int epoch_id, const string & sat, const string & rec, const t_gsatdata & satdata)
+{
+	for (int i = 0; i < _vDD_msg[epoch_id].size(); i++)
+	{
+		// 1 DDEquMsg => 4 rec-sat pair
+		pair<string, string> rec_sat = make_pair(rec, sat);
+		pair<string, string> rec_sat1 = make_pair(_vDD_msg[epoch_id][i].base_site, _vDD_msg[epoch_id][i].base_nonref_sat.sat());
+		pair<string, string> rec_sat2 = make_pair(_vDD_msg[epoch_id][i].base_site, _vDD_msg[epoch_id][i].base_ref_sat.sat());
+		pair<string, string> rec_sat3 = make_pair(_vDD_msg[epoch_id][i].rover_site, _vDD_msg[epoch_id][i].rover_nonref_sat.sat());
+		pair<string, string> rec_sat4 = make_pair(_vDD_msg[epoch_id][i].rover_site, _vDD_msg[epoch_id][i].rover_ref_sat.sat());
+		if (rec_sat == rec_sat1)
+		{
+			_vDD_msg[epoch_id][i].base_nonref_sat = satdata;
+		}
+		else if (rec_sat == rec_sat2)
+		{
+			_vDD_msg[epoch_id][i].base_ref_sat = satdata;
+		}
+		else if (rec_sat == rec_sat3)
+		{
+			_vDD_msg[epoch_id][i].rover_nonref_sat = satdata;
+		}
+		else if (rec_sat == rec_sat4)
+		{
+			_vDD_msg[epoch_id][i].rover_ref_sat = satdata;
+		}
+		else
+		{
+			continue;
+		}
+	}
+}
+
 
 bool gfgomsf::t_gpvtfgo::_get_gdata(const t_gtime& now, vector<t_gsatdata>* data_rover, vector<t_gsatdata>* data_base)
 {
@@ -1028,6 +1206,7 @@ int gfgomsf::t_gpvtfgo::_optimization()
 				if (obstype == GOBSTYPE::TYPE_C)
 				{
 					PseudorangeDDFactor *pf = new PseudorangeDDFactor(dd_iter.time, base_rover_site, params_temp, DD_sat_data, _gbias_model, freq_band);//DD_Pseudorange
+					window_pseudo_factors.push_back(pf);
 					problem.AddResidualBlock(pf, NULL, _para_CRD[i]);
 				}
 				if (obstype == GOBSTYPE::TYPE_L)
@@ -1040,6 +1219,7 @@ int gfgomsf::t_gpvtfgo::_optimization()
 						continue;
 
 					CarrierphaseDDFactor *lf = new CarrierphaseDDFactor(dd_iter.time, base_rover_site, params_temp, DD_sat_data, _gbias_model, freq_band);//DD_Carrierphase
+					window_carrierphase_dd_factors.push_back(lf);
 					problem.AddResidualBlock(lf, NULL, _para_CRD[i], _para_amb[id1], _para_amb[id2]);
 				}
 				dd_equ_count++;
@@ -1072,7 +1252,19 @@ int gfgomsf::t_gpvtfgo::_optimization()
 		options.max_num_iterations = 10;
 		options.trust_region_strategy_type = ceres::DOGLEG;
 		ceres::Solver::Summary summary;
+
+		//for (auto* f : window_pseudo_factors) {
+		//	f->EnableFreezeJacobian(true);
+		//	f->ResetJacobianCache();
+		//}
+		//for (auto* f : window_carrierphase_dd_factors) {
+		//	f->EnableFreezeJacobian(true);
+		//	f->ResetJacobianCache();
+		//}
+
+		cout << "begin!!!" << endl;
 		ceres::Solve(options, &problem, &summary);
+		cout << "end!!!" << endl;
 		
 		_posteriori_test(problem);
 		double idx = _gobs_outlier_detection(outlier);
@@ -1098,7 +1290,7 @@ int gfgomsf::t_gpvtfgo::_optimization()
 
 void gfgomsf::t_gpvtfgo::_slide_window()
 {
-	if (_rover_count == gwindow_size)
+	if (_rover_count == gwindow_size-1)
 	{
 		for (int i = 0; i < gwindow_size; i++)
 		{
@@ -1124,7 +1316,7 @@ void gfgomsf::t_gpvtfgo::_marginalization()
 {
 	
 	// The residual factors added during marginalization include: the marginalization factor retained from the previous iteration, the absolute observation factor of the current dual-difference pseudorange and phase, and the initial ambiguity constraint factor.
-	if (_rover_count == gwindow_size)
+	if (_rover_count == gwindow_size-1)
 	{		
 		_vector_to_double();
 		ceres::LossFunction *loss_function;

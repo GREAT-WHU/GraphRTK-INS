@@ -57,7 +57,7 @@ great::t_gpvtflt::t_gpvtflt(string mark, string mark_base, t_gsetbase *gset, t_g
     _freq_index[gnut::GLO] = dynamic_cast<t_gsetgnss *>(gset)->freq_index(gnut::GLO);
     _freq_index[gnut::BDS] = dynamic_cast<t_gsetgnss *>(gset)->freq_index(gnut::BDS);
     _freq_index[gnut::QZS] = dynamic_cast<t_gsetgnss *>(gset)->freq_index(gnut::QZS);
-
+	_pos_constrain = false;
     _gobs = dynamic_cast<t_gallobs *>((*_allproc)[t_gdata::ALLOBS]);
     _gnav = dynamic_cast<t_gallprec *>((*_allproc)[t_gdata::GRP_EPHEM]);
     _gupd = dynamic_cast<t_gupd *>((*_allproc)[t_gdata::UPD]);
@@ -134,7 +134,7 @@ great::t_gpvtflt::t_gpvtflt(string mark, string mark_base, t_gsetbase *gset, t_s
     _max_res_norm = dynamic_cast<t_gsetproc*>(_set)->max_res_norm();
     _minsat = dynamic_cast<t_gsetproc*>(_set)->minsat();
     _isBase = false;
-    //_pos_constrain = false;
+    _pos_constrain = false;
     if (!_site_base.empty())
         _isBase = true;
     if (_isBase)
@@ -165,6 +165,7 @@ great::t_gpvtflt::t_gpvtflt(string mark, string mark_base, t_gsetbase *gset, t_s
     _gpre = make_shared<t_gpreproc>(_gobs, gset);
     _gpre->spdlog(_spdlog);
     _gpre->setNav(_gnav);
+	//_pos_constrain = false;
     if (_ambfix)
     {
         delete _ambfix;
@@ -1330,6 +1331,7 @@ int great::t_gpvtflt::_processEpochVel()
 
 int great::t_gpvtflt::_processEpoch(const t_gtime &runEpoch)
 {
+
     if (_grec == nullptr)
     {
         if (_spdlog)
@@ -1356,10 +1358,13 @@ int great::t_gpvtflt::_processEpoch(const t_gtime &runEpoch)
     _cntrep = 0; 
     _crt_SNR.clear();
 
+
+	
     do
     {
         _remove_sat(outlier);
 
+		
         if (_prepareData() < 0)
         {
             if (_initialized)
@@ -1411,6 +1416,8 @@ int great::t_gpvtflt::_processEpoch(const t_gtime &runEpoch)
             dynamic_cast<t_gcombDD *>(&(*_base_model))->set_base_data(&_data_base);
             dynamic_cast<t_gcombDD *>(&(*_base_model))->set_rec_info(_gallobj->obj(_site_base)->crd_arp(_epoch), _vBanc(4), _vBanc_base(4));
         }
+
+
         // use combmodel
         t_gfltEquationMatrix equ;
 
@@ -1520,6 +1527,8 @@ int great::t_gpvtflt::_processEpoch(const t_gtime &runEpoch)
 
     t_gallpar param_after = _param;
 
+
+
 	_amb_resolution();
 	if (_amb_state) _postRes(A, P, l,dx);
 
@@ -1528,11 +1537,13 @@ int great::t_gpvtflt::_processEpoch(const t_gtime &runEpoch)
         _param[iPar].value(_param[iPar].value() + dx(_param[iPar].index));
     }
 
-    return _amb_state ? 1 : 0;
+
+	return _amb_state ? 1 : 0;
 }
 
 int great::t_gpvtflt::_amb_resolution()
 {
+
     ColumnVector dx_tmp = _filter->dx();
     SymmetricMatrix Qx_tmp = _filter->Qx();
     _param_fixed = _filter->param();
@@ -1825,6 +1836,7 @@ int great::t_gpvtflt::processBatch(const t_gtime &beg_r, const t_gtime &end_r, b
         return -1;
     }
 
+
     int sign = 1;
     double subint = 0.1;
 
@@ -1841,6 +1853,7 @@ int great::t_gpvtflt::processBatch(const t_gtime &beg_r, const t_gtime &end_r, b
 
     while (time_loop)
     {
+
         if (_beg_end && (now < _end_time || now == _end_time))
             time_loop = true;
         else if (_beg_end && now > _end_time)
@@ -1872,6 +1885,7 @@ int great::t_gpvtflt::processBatch(const t_gtime &beg_r, const t_gtime &end_r, b
 
         _slip_detect(now);
 
+
         int irc_epo = ProcessOneEpoch(now);
         if (irc_epo < 0)
         {
@@ -1895,6 +1909,7 @@ int great::t_gpvtflt::processBatch(const t_gtime &beg_r, const t_gtime &end_r, b
             now.add_secs(int(sign * _sampling)); // =<1Hz data
         else
             now.add_dsec(sign * _sampling); //  >1Hz data
+
 
     }
 
@@ -2051,7 +2066,7 @@ int great::t_gpvtflt::ProcessOneEpoch(const t_gtime &now, vector<t_gsatdata> *da
     if (_crd_est != CONSTRPAR::FIX)
         _saveApr(obsEpo, _param, _Qx);
     BASEPOS basepos = dynamic_cast<t_gsetproc*>(_set)->basepos();
-
+	
     int irc_epo = t_gpvtflt::_processEpoch(obsEpo);
 
     if (irc_epo < 0)
@@ -2064,8 +2079,8 @@ int great::t_gpvtflt::ProcessOneEpoch(const t_gtime &now, vector<t_gsatdata> *da
     }
     else
         _success = true;
-
     return irc_epo;
+
 }
 
 void great::t_gpvtflt::Add_UPD(t_gupd *gupd)
@@ -2799,6 +2814,9 @@ void great::t_gpvtflt::_prtOut(t_gtime &epoch, t_gallpar &X, const SymmetricMatr
 
     t_gtriple crd_rms(Xrms, Yrms, Zrms);
     t_gtriple vRec(0, 0, 0);
+	_lever[0] = Xrms;
+	_lever[1] = Yrms;
+	_lever[2] = Zrms;
 
     if (_doppler)
     {
@@ -2820,7 +2838,9 @@ void great::t_gpvtflt::_prtOut(t_gtime &epoch, t_gallpar &X, const SymmetricMatr
     {
         vRec = t_gtriple(0.0, 0.0, 0.0);
     }
-
+	_lever[3] = Vxrms;
+	_lever[4] = Vyrms;
+	_lever[5] = Vzrms;
     set<string> sat_list;
     for (auto it = _data.begin(); it != _data.end(); it++)
         sat_list.insert(it->sat());

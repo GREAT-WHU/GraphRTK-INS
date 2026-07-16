@@ -148,8 +148,9 @@ namespace gnut
          * 
          * @return const t_gtriple& 
          */
+		const t_gtriple &satcrdcrs() const;
         const t_gtriple &satvel() const;
-
+		const t_gtriple &satvel_crs() const;
         /** @brief get satellite clocks at the transmision time. */
         const double &clk() const;
 
@@ -231,6 +232,8 @@ namespace gnut
          * 
          * @return const double& 
          */
+		const t_gtime &satTime() const;
+
         const double &ele() const; 
 
         /**

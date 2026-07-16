@@ -177,6 +177,12 @@ namespace great
         t_gpublish _publisher;
         IMUState _imu_state;
 
+
+		double ambiguity_resolution_ms = 0;
+		double optimization_ms = 0;
+		double total_ms = 0;
+		double preprocessing_ms;
+
     };
 
 }

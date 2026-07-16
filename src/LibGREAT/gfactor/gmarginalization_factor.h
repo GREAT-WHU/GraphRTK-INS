@@ -119,7 +119,7 @@ namespace gfgo
 		Eigen::VectorXd linearized_residuals;
 		const double eps = 1e-8;
 		bool valid;
-
+		double prior_scale =1;
 	};
 
 	/**

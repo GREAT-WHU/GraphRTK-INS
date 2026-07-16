@@ -89,6 +89,8 @@ int great::t_gintegration::processBatchFB(const t_gtime& beg, const t_gtime& end
     // ins time loop
     while (time_loop)
     {
+
+
         if (_ins_crt > _ins_end || _gnss_crt > _gnss_end)
         {
             cerr << "\n" << "Processing Finished!" << endl;
@@ -116,11 +118,13 @@ int great::t_gintegration::processBatchFB(const t_gtime& beg, const t_gtime& end
             sins.Update(_wm, _vm, _shm);
             time_update(sins.nts);
             kftk = sins.t;
-
+			
             int imeas = _getMeas(), irc = 0;
 
             string outinfo = "";
             set<MEAS_TYPE>::const_iterator it = _Meas_Type.begin();
+
+
             while (it != _Meas_Type.end())
             {
                 switch (*it)
@@ -137,7 +141,12 @@ int great::t_gintegration::processBatchFB(const t_gtime& beg, const t_gtime& end
                     t_gintegration::_feedback(*it, false);
                     it = _Meas_Type.erase(it);
                 }
+
+
             }
+			
+
+
             Pk.conservativeResize(nq, nq); Xk.conservativeResize(nq);
 
             if (_Meas_Type.size()) {
@@ -146,6 +155,7 @@ int great::t_gintegration::processBatchFB(const t_gtime& beg, const t_gtime& end
                 _publisher.UpdateNewState(_imu_state);
                 sins.pure_ins_time = 0.0;
                 
+
                 double percent = _ins_crt.diff(_ins_beg) / _ins_end.diff(_ins_beg) * 100.0;
                 cerr << "\r" << _ins_crt.str_ymdhms("Processing Epoch: ") << " Meas = " << meas2str(*_Meas_Type.begin()) << fixed << setprecision(1) << setw(6) << percent << "%";
                 if (_spdlog) SPDLOG_LOGGER_INFO(_spdlog, string("gintegration:  ") + _site + ": ( " + outinfo + ")" +
@@ -156,6 +166,7 @@ int great::t_gintegration::processBatchFB(const t_gtime& beg, const t_gtime& end
                 && fabs(kftk - int(kftk)) < _shm.delay) {
                 t_gintegration::_write();
             }
+
         }
         while (_ins_crt.diff(_gnss_crt) > _sampling)
         {
@@ -163,7 +174,6 @@ int great::t_gintegration::processBatchFB(const t_gtime& beg, const t_gtime& end
             else               _gnss_crt.add_dsec(_sampling);       //  >1Hz data
         }
     }
-
     return 0;
 }
 
@@ -257,6 +267,7 @@ void great::t_gintegration::_write(string info)
     string amb = "Float";
     if (_amb_state)amb = "Fixed";
     string meas = "INS";
+	
     if (_Meas_Type.size())    meas = meas2str(*_Meas_Type.begin()); //  ( GNSS -> ZUPT -> ODO -> NHC )
     _prt_ins_kml();
     ostringstream os;
@@ -419,6 +430,8 @@ bool great::t_gintegration::_gnss_init()
 
 int great::t_gintegration::_processEpoch(const t_gtime& runEpoch)
 {
+
+
     if (_grec == nullptr) {
         if (_spdlog) SPDLOG_LOGGER_INFO(_spdlog, string("gintegration:  ") +  "No receiver settings available!!!");
         return NO_MEAS;
@@ -442,10 +455,13 @@ int great::t_gintegration::_processEpoch(const t_gtime& runEpoch)
 
     _cntrep = 0;    // number of iterations caused by outliers
 
+	
+
     do
     {
         // erase sat satellite because of outlier
         _remove_sat(outlier);
+		
 
 		if (_valid_ins_constraint()) {
 			int crd_idx = _param.getParam(_site, par_type::CRD_X, "");
@@ -462,6 +478,8 @@ int great::t_gintegration::_processEpoch(const t_gtime& runEpoch)
         XsavBP = _param;
 
         _predict(runEpoch);
+
+
 
         _initialized = true;
         _pos_constrain = false;
@@ -500,6 +518,7 @@ int great::t_gintegration::_processEpoch(const t_gtime& runEpoch)
             dynamic_cast<t_gcombDD*>(&(*_base_model))->set_base_data(&_data_base);
             dynamic_cast<t_gcombDD*>(&(*_base_model))->set_rec_info(_gallobj->obj(_site_base)->crd(_epoch), _vBanc(4), _vBanc_base(4));
         }
+
         // use combmodel
         t_gfltEquationMatrix equ;
         iobs = _cmp_equ(equ);
@@ -541,6 +560,9 @@ int great::t_gintegration::_processEpoch(const t_gtime& runEpoch)
             dx = 0.0; _Qx = Qsav;
             return NO_MEAS;
         }
+
+		
+
         // increasing variance after update in case of introducing new ambiguity
         //for (size_t iPar = 0; iPar < _param.parNumber(); iPar++) {
         //    if (_param[iPar].parType == par_type::AMB_IF ||
@@ -581,8 +603,10 @@ int great::t_gintegration::_processEpoch(const t_gtime& runEpoch)
     _filter->add_data(vtpv, nobs_total, npar_number);
 
     Xk = Columns2VectorXd(dx);
-    _amb_resolution();
 
+
+    _amb_resolution();
+	
     return GNSS_MEAS;
 }
 
@@ -633,6 +657,7 @@ int great::t_gintegration::_merge_init()
 
 int great::t_gintegration::_GNSS_Update()
 {
+
     t_gposdata::data_pos posdata;
 
     if (_ign_type == IGN_TYPE::LCI)
@@ -646,6 +671,7 @@ int great::t_gintegration::_GNSS_Update()
     else if (_ign_type == IGN_TYPE::TCI)
     {
         _timeUpdate(_gnss_crt);
+
         Flag = MEAS_TYPE(t_gintegration::_processEpoch(_gnss_crt));
         if (Flag == NO_MEAS)
         {

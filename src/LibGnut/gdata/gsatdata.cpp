@@ -269,10 +269,20 @@ namespace gnut
         return _satcrd;
     }
 
+	const t_gtriple &t_gsatdata::satcrdcrs() const
+	{
+		return _satcrdcrs;
+	}
+
     const t_gtriple &t_gsatdata::satvel() const
     {
         return _satvel;
     }
+
+	const t_gtriple &t_gsatdata::satvel_crs() const
+	{
+		return _satvel_crs;
+	}
 
     const double &t_gsatdata::clk() const
     {
@@ -332,6 +342,11 @@ namespace gnut
     {
         return _TR;
     }
+
+	const t_gtime &t_gsatdata::satTime() const
+	{
+		return _TS;
+	}
 
     const double &t_gsatdata::ele() const
     {

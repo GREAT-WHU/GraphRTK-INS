@@ -12,7 +12,7 @@
 #include "pseudorange_DD_factor.h"
 
 
-gfgo::PseudorangeDDFactor::PseudorangeDDFactor(const t_gtime & cur_time, const pair<string, string> &base_rover_site, const t_gallpar & params, const vector<pair<t_gsatdata, t_gsatdata>>& DD_sat_data, t_gbiasmodel * bias_model, const pair<FREQ_SEQ, GOBSBAND> &freq_band):
+gfgo::PseudorangeDDFactor::PseudorangeDDFactor(const t_gtime & cur_time, const pair<string, string> &base_rover_site, const t_gallpar & params, const vector<pair<t_gsatdata, t_gsatdata>>& DD_sat_data, t_gprecisebiasFGO * bias_model, const pair<FREQ_SEQ, GOBSBAND> &freq_band):
 	_cur_time(cur_time), _base_rover_site(base_rover_site),_params(params), _DD_sat_data(DD_sat_data), _gprecise_bias_model(bias_model), _freq_band(freq_band)
 {
 	
@@ -94,7 +94,7 @@ bool gfgo::PseudorangeDDFactor::Evaluate(double const * const * parameters, doub
 			else satdata_ptr = &rec_pair.second;
 			t_gobs  obsP = t_gobs(satdata_ptr->select_range(_freq_band.second));
 			t_gtime crt = satdata_ptr->epoch();			
-			if (!_gprecise_bias_model->cmb_equ(crt, params_temp, *satdata_ptr, obsP, tempP))
+			if (!_gprecise_bias_model->cmb_equ(true,true,crt, params_temp, *satdata_ptr, obsP, tempP))
 			{
 				cout << "sat " << rec_pair.second.sat() << "  construct pseudorange DD factor error" << endl;
 				return false;
@@ -160,6 +160,53 @@ bool gfgo::PseudorangeDDFactor::Evaluate(double const * const * parameters, doub
 
 	}
 	return true;
+
+	//////////if (!jacobians) return true;
+
+	//////////bool need_recompute = !_jac_cached;
+	//////////if (_jac_cached) {
+	//////////	const double dp = (Pi - _lin_P).norm();
+	//////////	if (dp > 0.02) need_recompute = true;
+	//////////}
+
+	//////////// 缓存可用：直接回填
+	//////////if (_freeze_jac && _jac_cached && !need_recompute)
+	//////////{
+	//////////	if (jacobians[0])
+	//////////	{
+	//////////		Eigen::Map<Eigen::Matrix<double, 1, 3, Eigen::RowMajor>> jacobian_XYZ(jacobians[0]);
+	//////////		jacobian_XYZ(0, 0) = _J_p[0];
+	//////////		jacobian_XYZ(0, 1) = _J_p[1];
+	//////////		jacobian_XYZ(0, 2) = _J_p[2];
+	//////////	}
+	//////////	return true;
+	//////////}
+	//////////else
+	//////////{
+	//////////	// 需要重算：按你原方式算 Jacobian（Map 写法保持）
+	//////////	if (jacobians[0])
+	//////////	{
+	//////////		Eigen::Map<Eigen::Matrix<double, 1, 3, Eigen::RowMajor>> jacobian_XYZ(jacobians[0]);
+	//////////		jacobian_XYZ = -sqrt_info * B_DD;  // 你原来就是这句（或等价）
+	//////////	}
+	//////////}
+	//////////// 写缓存（缓存的是写入 ceres 的 whitened Jacobian）
+	//////////if (_freeze_jac)
+	//////////{
+	//////////	if (jacobians[0]) {
+	//////////		_J_p[0] = jacobians[0][0];
+	//////////		_J_p[1] = jacobians[0][1];
+	//////////		_J_p[2] = jacobians[0][2];
+	//////////	}
+	//////////	else {
+	//////////		_J_p[0] = _J_p[1] = _J_p[2] = 0.0;
+	//////////	}
+	//////////	_lin_P = Pi;
+	//////////	_jac_cached = true;
+	//////////}
+
+	//////////return true;
+
 }
 
 void gfgo::PseudorangeDDFactor::check(double ** parameters)

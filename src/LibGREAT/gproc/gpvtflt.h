@@ -374,7 +374,7 @@ namespace great
         t_gallproc *_allproc = nullptr;    ///< process data
         shared_ptr<t_gbasemodel> _base_model = nullptr;///< base model
         SLIPMODEL _slip_model;            ///< slip model
-
+		double _lever[6] = { 0 };				 ///< lever arm
         shared_ptr<t_gpreproc> _gpre;     ///< preprocess
         t_gqualitycontrol _gquality_control;///< gquality control
         t_gtime _wl_Upd_time;             ///< wl Upd time
@@ -383,7 +383,10 @@ namespace great
         RECEIVERTYPE _receiverType;       ///< receiver Type
         map<string, string> _sat_freqs;   ///< sat freqs
 
-
+		double ambiguity_resolution_ms = 0;
+		double optimization_ms = 0;
+		double total_ms = 0;
+		double preprocessing_ms;
         
         t_gtriple _extn_pos, _extn_rms; // external position and its rms
         bool _pos_constrain;
