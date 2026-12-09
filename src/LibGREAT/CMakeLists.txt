@@ -139,9 +139,9 @@ set(FGO_dllfile
 		${Third_ceres_ROOT}/bin/glog.dll
 		${Third_ceres_ROOT}/bin/lapack.dll
 		${Third_ceres_ROOT}/bin/openblas.dll)
-	file(COPY 	${FGO_dllfile}	DESTINATION ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/Release			)
-	file(COPY 	${FGO_dllfile}	DESTINATION ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/MinSizeRel		)
-	file(COPY 	${FGO_dllfile}	DESTINATION ${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/RelWithDebInfo	)
+	foreach(config Debug Release MinSizeRel RelWithDebInfo)
+		file(COPY ${FGO_dllfile} DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/${config}")
+	endforeach()
 	
 else()		
 	# linux need todo

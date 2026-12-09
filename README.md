@@ -1,5 +1,7 @@
 # GREAT-FGO: Factor Graph Optimization-Based Positioning and Navigation Software by Wuhan University GREAT Group (Beta)
 
+**v1.2-beta update** — Fixed C++ implementation and build issues so the project can be compiled in Debug mode with Visual Studio on Windows.
+
 ## Overview
 
   The GREAT (GNSS+ **RE**search, **A**pplication and **T**eaching) software suite is designed and developed by the School of Geodesy and Geomatics, Wuhan University. It is a comprehensive platform for space geodesy data processing, precise positioning and orbit determination, as well as multi-source fusion navigation. <br />
@@ -91,6 +93,8 @@ bilibili Account: **GREAT智能导航实验室** — we will continue to publish
 
 
 # GREAT-FGO: 武汉大学GREAT团队基于因子图优化的定位导航解算软件（Beta版）
+
+**v1.2-beta 更新** — 修复了部分 C++ 代码不规范和构建配置问题，支持在 Windows 下使用 Visual Studio 进行 Debug 编译。
 
 ## 概述
 

@@ -107,20 +107,29 @@ set_property(GLOBAL PROPERTY USE_FOLDERS ON)
 
 # link third party
 if(CMAKE_SYSTEM_NAME MATCHES "Windows")
-    #For windows
-    # ==============================================================================
-    if (NOT DEFINED Third_Eigen_ROOT)
-        find_path(Third_Eigen_ROOT       HINTS "${Third_Eigen_ROOT}"        "$ENV{Third_Eigen_ROOT}            ")
-    endif()
+    foreach(dep Eigen GLFW ceres)
+        set(default_root "${ROOT}/Third-party/${dep}")
+        if(DEFINED ENV{Third_${dep}_ROOT})
+            set(default_root "$ENV{Third_${dep}_ROOT}")
+        elseif(DEFINED ENV{${dep}_ROOT})
+            set(default_root "$ENV{${dep}_ROOT}")
+        endif()
+        if("${Third_${dep}_ROOT}" MATCHES "-NOTFOUND$")
+            unset(Third_${dep}_ROOT CACHE)
+        endif()
+        set(Third_${dep}_ROOT "${default_root}" CACHE PATH "Path to ${dep}")
+    endforeach()
 
-    if (NOT DEFINED Third_GLFW_ROOT)
-        find_path(Third_GLFW_ROOT        HINTS "${Third_GLFW_ROOT}"         "$ENV{Third_GLFW_ROOT}         ")
-		
-	
+    if(MSVC)
+        get_filename_component(ceres_path "${Third_ceres_ROOT}" REALPATH)
+        get_filename_component(bundled_ceres_path "${ROOT}/Third-party/ceres" REALPATH)
+        string(TOLOWER "${ceres_path}" ceres_path)
+        string(TOLOWER "${bundled_ceres_path}" bundled_ceres_path)
+        if(ceres_path STREQUAL bundled_ceres_path)
+            # The bundled Ceres DLL exchanges STL objects and uses the release DLL runtime.
+            add_compile_options("$<$<CONFIG:Debug>:/MD>" "$<$<CONFIG:Debug>:/D_ITERATOR_DEBUG_LEVEL=0>")
+        endif()
     endif()
-
-	
-    # ==============================================================================
 else()
     # For linux
     # write write_your_path_here

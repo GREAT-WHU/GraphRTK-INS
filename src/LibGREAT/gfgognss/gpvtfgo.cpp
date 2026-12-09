@@ -375,6 +375,7 @@ bool gfgomsf::t_gpvtfgo::_get_satdata(const int epoch_id, const string & sat, co
 
 bool gfgomsf::t_gpvtfgo::_set_satdata(const int epoch_id, const string & sat, const string & rec, const t_gsatdata & satdata)
 {
+	bool updated = false;
 	for (int i = 0; i < _vDD_msg[epoch_id].size(); i++)
 	{
 		// 1 DDEquMsg => 4 rec-sat pair
@@ -403,7 +404,9 @@ bool gfgomsf::t_gpvtfgo::_set_satdata(const int epoch_id, const string & sat, co
 		{
 			continue;
 		}
+		updated = true;
 	}
+	return updated;
 }
 
 
